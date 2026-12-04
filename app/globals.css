@@ -1,1 +1,345 @@
 @import "tailwindcss";
+
+/* 白天是绿色这一套。黑夜用 .dark，恢复成之前的浅底黑白。客户页、监管页没有这个类。 */
+.bg-\[\#f4f5f7\] {
+  background-color: #e7f6ee;
+}
+
+.bg-slate-900 {
+  background-color: #06ae56;
+}
+
+.bg-slate-950:not(.theme-ink):not(:disabled) {
+  background-color: #0b7a43;
+  color: #fff;
+}
+
+.theme-ink.bg-slate-950 {
+  background-color: #075e3a;
+}
+
+.border-slate-100 {
+  border-color: #e3f3e9;
+}
+
+.border-slate-200 {
+  border-color: #cfe8d8;
+}
+
+.theme-chip {
+  background-color: #07c160;
+  color: #fff;
+}
+
+a.underline {
+  color: #576b95;
+}
+
+.bubble-mine {
+  background-color: #95ec69;
+  color: #191919;
+  box-shadow: 0 1px 2px rgb(7 94 58 / 0.08);
+}
+
+body:has(.customer-app) {
+  background-color: #f7faff;
+}
+
+.customer-app .border-slate-100 {
+  border-color: #eef4fb;
+}
+
+.customer-app .border-slate-200 {
+  border-color: #e4eef8;
+}
+
+.customer-app .theme-chip {
+  background-color: #d7e7ff;
+  color: #1a3d72;
+}
+
+.customer-app .bg-slate-950:not(.theme-ink):not(:disabled) {
+  background-color: #c5daf8;
+  color: #1a3d72;
+}
+
+.customer-app .bubble-mine {
+  background-color: #e7f1ff;
+  color: #1a2744;
+  box-shadow: 0 1px 2px rgb(59 111 216 / 0.05);
+}
+
+.customer-app .thread-stage {
+  background-color: #f4f8fd;
+  background-image:
+    radial-gradient(ellipse 58% 46% at 8% 0%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(ellipse 52% 40% at 100% 100%, rgba(210, 226, 246, 0.55), transparent 72%),
+    linear-gradient(180deg, #fbfcff 0%, #f4f8fd 55%, #eaf2fb 100%);
+}
+
+.bubble-other {
+  background-color: #fff;
+  color: #1e293b;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+}
+
+.thread-stage {
+  background-color: #dceee4;
+}
+
+.inbox-picked {
+  background-color: #e7f1ff;
+  box-shadow: inset 3px 0 0 #3b6fd8;
+}
+
+.clock-second {
+  stroke: #ff5a5a;
+}
+
+.dark {
+  color-scheme: light;
+}
+
+.dark .bg-\[\#f4f5f7\] {
+  background-color: #f4f5f7;
+}
+
+.dark .bg-slate-900 {
+  background-color: #0f172a;
+}
+
+.dark .bg-slate-950:not(:disabled),
+.dark .bg-slate-950:not(.theme-ink):not(:disabled),
+.dark .theme-ink.bg-slate-950:not(:disabled) {
+  background-color: #020617;
+  color: #fff;
+}
+
+.dark .border-slate-100 {
+  border-color: #f1f5f9;
+}
+
+.dark .border-slate-200 {
+  border-color: #e2e8f0;
+}
+
+.dark .theme-chip {
+  background-color: #fff;
+  color: #020617;
+}
+
+.dark a.underline {
+  color: inherit;
+}
+
+.dark .bubble-mine {
+  background-color: #020617;
+  color: #fff;
+  box-shadow: none;
+}
+
+.dark .bubble-other {
+  background-color: #fff;
+  color: #1e293b;
+  box-shadow: none;
+  border: 1px solid #e2e8f0;
+}
+
+.dark .thread-stage {
+  background-color: #eef1f4;
+}
+
+.desk-card .thread-stage {
+  background-color: #e7f0fb;
+  background-image:
+    radial-gradient(ellipse 58% 46% at 8% 0%, rgba(255, 255, 255, 0.8), transparent 70%),
+    radial-gradient(ellipse 52% 40% at 100% 100%, rgba(176, 204, 236, 0.55), transparent 72%),
+    linear-gradient(180deg, #f7faff 0%, #e7f1fb 52%, #dce8f6 100%);
+}
+
+.dark .desk-card .thread-stage {
+  background-color: #eef1f4;
+  background-image:
+    radial-gradient(ellipse 58% 46% at 8% 0%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(ellipse 46% 36% at 100% 8%, rgba(226, 232, 240, 0.95), transparent 70%),
+    linear-gradient(180deg, #f8fafc 0%, #eef1f4 55%, #e7ebf0 100%);
+  background-repeat: no-repeat;
+}
+
+.dark .inbox-picked {
+  background-color: #f1f5f9;
+  box-shadow: inset 3px 0 0 #0f172a;
+}
+
+.dark .clock-second {
+  stroke: currentColor;
+}
+
+.dark article.bg-amber-50,
+.dark article.bg-sky-50,
+.dark article.bg-violet-50,
+.dark article.bg-emerald-50 {
+  background-color: #fff;
+  border-color: #e2e8f0;
+}
+
+.dark .bg-rose-400 {
+  background-color: #020617;
+}
+
+.control-canvas {
+  background: #f4f6fa;
+}
+
+.control-app:not(.dark) .bg-slate-950:not(.theme-ink):not(:disabled),
+.control-app:not(.dark) .bg-slate-900 {
+  background-color: #3b6fd8;
+  color: #fff;
+}
+
+.control-app:not(.dark) .border-slate-200 {
+  border-color: #dbe4f0;
+}
+
+.control-side {
+  background: linear-gradient(180deg, #143f86 0%, #1c4f9e 38%, #2f6ec4 72%, #4b8fe0 100%);
+}
+
+.metric-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  box-shadow: 0 10px 24px rgba(70, 110, 170, 0.06);
+}
+
+.metric-peach {
+  background: linear-gradient(155deg, #fff8ef 0%, #ffe8cc 100%);
+}
+
+.metric-blue {
+  background: linear-gradient(155deg, #f2f8ff 0%, #d4e7fd 100%);
+}
+
+.metric-lilac {
+  background: linear-gradient(155deg, #f4f2ff 0%, #e3e0fd 100%);
+}
+
+.metric-mint {
+  background: linear-gradient(155deg, #f4fbf7 0%, #d7f4e4 100%);
+}
+
+.dark .metric-card {
+  background: #fff;
+  box-shadow: none;
+  border: 1px solid #e2e8f0;
+}
+
+.dark .metric-wave {
+  display: none;
+}
+
+.dark .control-canvas {
+  background: #f4f5f7;
+}
+
+.dark .control-side {
+  background: #0f172a;
+}
+
+.desk-canvas {
+  background: #eef4fc;
+}
+
+.agent-app:not(.dark) .bg-slate-950:not(.theme-ink):not(:disabled),
+.agent-app:not(.dark) .bg-slate-900 {
+  background-color: #3b6fd8;
+  color: #fff;
+}
+
+.agent-app:not(.dark) .bg-\[\#f4f5f7\] {
+  background-color: #eef4fc;
+}
+
+.agent-app:not(.dark) .border-slate-100 {
+  border-color: #e6eef8;
+}
+
+.agent-app:not(.dark) .border-slate-200 {
+  border-color: #d5e4f5;
+}
+
+.agent-app:not(.dark) .theme-chip {
+  background-color: #3b6fd8;
+  color: #fff;
+}
+
+.agent-app:not(.dark) .bubble-mine {
+  background-color: #d7e7ff;
+  color: #1a2744;
+}
+
+.agent-app:not(.dark) .agent-range {
+  accent-color: #3b6fd8;
+}
+
+.desk-card {
+  background: #fff;
+  border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(59, 111, 216, 0.06);
+}
+
+.dark .desk-canvas {
+  background: #f4f5f7;
+}
+
+.dark .desk-card {
+  box-shadow: none;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+button:not(:disabled),
+a[href],
+summary,
+select,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+button:not(:disabled):hover,
+a[href]:hover,
+summary:hover,
+select:hover,
+[role="button"]:hover {
+  filter: brightness(0.92);
+}
+
+body {
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei",
+    sans-serif;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
