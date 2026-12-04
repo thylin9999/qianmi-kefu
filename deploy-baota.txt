@@ -1,0 +1,10 @@
+宝塔部署（配置已在 Git 里，不用手填密钥）
+
+1. git clone https://github.com/thylin9999/qianmi-kefu.git && cd qianmi-kefu
+2. npm install && npm run build
+3. 宝塔 Node 项目：npm start，端口 3000
+4. 网站反代 127.0.0.1:3000，开 WebSocket，上 SSL
+5. Supabase → URL Configuration：Site URL = https://你的域名
+
+工作台：https://域名/0280ba70ef413242e79b9df0
+总控 /control  admin/123456   客服 /agent/login  aa1111/aa2222
