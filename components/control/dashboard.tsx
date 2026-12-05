@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { statOf, useControl, type AgentRow, type ControlActivity } from "@/components/control/shell";
 import { controlButtonSecondary } from "@/components/control/page-frame";
+import { ClientOnly } from "@/components/client-only";
 
 export function ControlDashboard() {
   const { account, agents, stats, waitingCount, recentActivity, lastSyncedAt, refreshPage, refreshing } = useControl();
@@ -212,6 +213,32 @@ function GreetingCard({
   onlineCount: number;
   syncedAt: number | null;
 }) {
+  const title = account || "管理员";
+  const statsLine = (
+    <p className="mt-2 text-[15px] text-slate-600">
+      {onlineCount} 人在线 · {waitingCount} 人待接待
+      {syncedAt ? <span className="text-slate-400"> · 数据更新于 {formatClock(syncedAt)}</span> : null}
+    </p>
+  );
+
+  return (
+    <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(59,111,216,0.06)]">
+      <ClientOnly
+        fallback={
+          <>
+            <p className="text-sm text-slate-500">&nbsp;</p>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">你好，{title}</h2>
+            {statsLine}
+          </>
+        }
+      >
+        <GreetingCardClock account={title} statsLine={statsLine} />
+      </ClientOnly>
+    </div>
+  );
+}
+
+function GreetingCardClock({ account, statsLine }: { account: string; statsLine: ReactNode }) {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -230,16 +257,13 @@ function GreetingCard({
     : "";
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-[0_8px_24px_rgba(59,111,216,0.06)]">
+    <>
       <p className="text-sm text-slate-500">{dateLine}</p>
       <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-900">
-        {greet}，{account || "管理员"}
+        {greet}，{account}
       </h2>
-      <p className="mt-2 text-[15px] text-slate-600">
-        {onlineCount} 人在线 · {waitingCount} 人待接待
-        {syncedAt ? <span className="text-slate-400"> · 数据更新于 {formatClock(syncedAt)}</span> : null}
-      </p>
-    </div>
+      {statsLine}
+    </>
   );
 }
 

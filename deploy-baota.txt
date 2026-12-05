@@ -1,10 +1,20 @@
-宝塔部署（配置已在 Git 里，不用手填密钥）
+宝塔部署 · 本机打包上传（解压即用，服务器不用 npm install）
 
-1. git clone https://github.com/thylin9999/qianmi-kefu.git && cd qianmi-kefu
-2. npm install && npm run build
-3. 宝塔 Node 项目：npm start，端口 3000
-4. 网站反代 127.0.0.1:3000，开 WebSocket，上 SSL
-5. Supabase → URL Configuration：Site URL = https://你的域名
+本机：
+  chmod +x pack-for-baota.sh && ./pack-for-baota.sh
+  得到 kefu-baota-日期.tar.gz，上传到服务器
 
-工作台：https://域名/0280ba70ef413242e79b9df0
-总控 /control  admin/123456   客服 /agent/login  aa1111/aa2222
+服务器：
+  解压 → 进入里面的 kefu-release 文件夹
+  ./start.sh
+  （或宝塔 Node：运行目录=kefu-release，启动命令=./start.sh，端口 3000）
+
+反代 127.0.0.1:3000，WebSocket，SSL。
+Supabase URL Configuration：Site URL = https://你的域名
+
+说明：包内已带运行所需的 node_modules（standalone），不要在本机 Mac 解压后整包当 Linux 用——
+请在 Mac 上打包、在 Linux 服务器解压运行。若 node 启动报平台错误，在服务器装 Node20 后对本目录执行一次 npm run build 再打包（或把源码放 Linux 上打）。
+
+工作台  /0280ba70ef413242e79b9df0
+总控 /control  admin/123456
+客服 /agent/login  aa1111/aa2222

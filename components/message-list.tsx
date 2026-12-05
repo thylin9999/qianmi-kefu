@@ -141,6 +141,9 @@ export function MessageList({
                 />
               ) : null}
             </div>
+            {message.localStatus === "failed" ? (
+              <p className={`mt-1 text-xs text-red-600 ${mine ? "pr-1" : "pl-1"}`}>{t("common.sendFailed")}</p>
+            ) : null}
           </article>
         );
       })}

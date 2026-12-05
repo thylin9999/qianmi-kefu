@@ -7,7 +7,6 @@ import { Composer } from "@/components/composer";
 import { useI18n } from "@/components/i18n-provider";
 import { MessageList } from "@/components/message-list";
 import { actionError, mergeMessages, visitorIdentityMissing } from "@/lib/chat";
-import { attachCustomerOverrides, flushMessageReleases } from "@/lib/message-overrides";
 import { signImagePaths, uploadChatImage } from "@/lib/images";
 import { watchTables } from "@/lib/realtime";
 import { getSupabaseEnv } from "@/lib/supabase/env";
@@ -91,7 +90,6 @@ export function CustomerChat() {
   const [agentOnline, setAgentOnline] = useState(false);
   const [siteCopy, setSiteCopy] = useState<SiteCopy | null>(null);
   const [creating, setCreating] = useState(false);
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lineBlocked, setLineBlocked] = useState(false);
   const requestRef = useRef(0);
@@ -186,7 +184,7 @@ export function CustomerChat() {
       return;
     }
 
-    const incoming = await attachCustomerOverrides(supabase, (messageRows ?? []) as ChatMessage[]);
+    const incoming = (messageRows ?? []) as ChatMessage[];
     setMessages((current) => {
       const sameConversation = current.every((item) => item.conversation_id === latest.id);
       return mergeMessages(sameConversation ? current : [], incoming);
@@ -205,20 +203,11 @@ export function CustomerChat() {
       return;
     }
 
-    const stop = watchTables(
-      supabase,
-      ["messages", "conversations", "message_customer_text", "message_customer_image", "site_settings"],
-      () => {
-        void flushMessageReleases(supabase).then(() =>
-          reload(supabase).catch((reason: Error) => {
-            setError(actionError(reason.message));
-          }),
-        );
-      },
-    );
-    const releaseTimer = window.setInterval(() => {
-      void flushMessageReleases(supabase).then(() => reload(supabase));
-    }, 2000);
+    const stop = watchTables(supabase, ["messages", "conversations", "site_settings"], () => {
+      void reload(supabase).catch((reason: Error) => {
+        setError(actionError(reason.message));
+      });
+    });
     const timer = window.setInterval(() => {
       void supabase.rpc("agent_is_available").then(({ data }) => {
         setAgentOnline(Boolean(data));
@@ -235,7 +224,6 @@ export function CustomerChat() {
     return () => {
       stop();
       window.clearInterval(timer);
-      window.clearInterval(releaseTimer);
     };
   }, [reload]);
 
@@ -327,109 +315,153 @@ export function CustomerChat() {
     }
   }
 
-  async function sendText(text: string) {
-    const supabase = getVisitorClient();
-    const current = conversation;
-
-    if (!supabase || !current) {
-      return false;
-    }
-
-    setSending(true);
-    setError(null);
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user?.id;
-
-    if (!userId) {
-      setSending(false);
-      setError("访客身份失效了，请刷新页面。");
-      return false;
-    }
-
-    const { data, error: insertError } = await supabase
-      .from("messages")
-      .insert({
-        conversation_id: current.id,
-        sender_id: userId,
-        sender_role: "visitor",
-        body: text,
-      })
-      .select()
-      .single();
-
-    setSending(false);
-
-    if (insertError) {
-      if (insertError.message.includes("IP_BANNED")) {
-        setLineBlocked(true);
-        setError(null);
-        return false;
-      }
-
-      setError(actionError(insertError.message));
-      return false;
-    }
-
-    setMessages((items) => mergeMessages(items, [data as ChatMessage]));
-    return true;
+  function markLocalFailed(localId: string) {
+    setMessages((items) =>
+      items.map((item) => (item.id === localId ? { ...item, localStatus: "failed" } : item)),
+    );
   }
 
-  async function sendImage(file: File): Promise<boolean> {
+  function sendText(text: string) {
     const supabase = getVisitorClient();
     const current = conversation;
 
     if (!supabase || !current) {
-      return false;
+      return Promise.resolve(false);
     }
 
-    setSending(true);
+    const localId = `local-${crypto.randomUUID()}`;
     setError(null);
-    const uploaded = await uploadChatImage(supabase, current.id, file);
+    setMessages((items) =>
+      mergeMessages(items, [
+        {
+          id: localId,
+          conversation_id: current.id,
+          sender_id: "",
+          sender_role: "visitor",
+          body: text,
+          image_path: null,
+          image_name: null,
+          image_type: null,
+          image_size: null,
+          created_at: new Date().toISOString(),
+          localStatus: "pending",
+        },
+      ]),
+    );
 
-    if ("error" in uploaded) {
-      setSending(false);
-      setError(actionError(uploaded.error));
-      return false;
-    }
+    void (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData.user?.id;
 
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user?.id;
-
-    if (!userId) {
-      setSending(false);
-      setError("访客身份失效了，请刷新页面。");
-      return false;
-    }
-
-    const { data, error: insertError } = await supabase
-      .from("messages")
-      .insert({
-        conversation_id: current.id,
-        sender_id: userId,
-        sender_role: "visitor",
-        image_path: uploaded.path,
-        image_name: file.name.slice(0, 120),
-        image_type: file.type,
-        image_size: file.size,
-      })
-      .select()
-      .single();
-
-    setSending(false);
-
-    if (insertError) {
-      if (insertError.message.includes("IP_BANNED")) {
-        setLineBlocked(true);
-        setError(null);
-        return false;
+      if (!userId) {
+        markLocalFailed(localId);
+        return;
       }
 
-      setError(actionError(insertError.message));
-      return false;
+      const { data, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: current.id,
+          sender_id: userId,
+          sender_role: "visitor",
+          body: text,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        markLocalFailed(localId);
+
+        if (insertError.message.includes("IP_BANNED")) {
+          setLineBlocked(true);
+        }
+
+        return;
+      }
+
+      setMessages((items) => mergeMessages(items.filter((item) => item.id !== localId), [data as ChatMessage]));
+    })();
+
+    return Promise.resolve(true);
+  }
+
+  function sendImage(file: File): Promise<boolean> {
+    const supabase = getVisitorClient();
+    const current = conversation;
+
+    if (!supabase || !current) {
+      return Promise.resolve(false);
     }
 
-    setMessages((items) => mergeMessages(items, [data as ChatMessage]));
-    return true;
+    const localId = `local-${crypto.randomUUID()}`;
+    const previewUrl = URL.createObjectURL(file);
+    const imageName = file.name.slice(0, 120);
+    setError(null);
+    setImageUrls((currentUrls) => ({ ...currentUrls, [localId]: previewUrl }));
+    setMessages((items) =>
+      mergeMessages(items, [
+        {
+          id: localId,
+          conversation_id: current.id,
+          sender_id: "",
+          sender_role: "visitor",
+          body: null,
+          image_path: previewUrl,
+          image_name: imageName,
+          image_type: file.type,
+          image_size: file.size,
+          created_at: new Date().toISOString(),
+          localStatus: "pending",
+        },
+      ]),
+    );
+
+    void (async () => {
+      const uploaded = await uploadChatImage(supabase, current.id, file);
+
+      if ("error" in uploaded) {
+        markLocalFailed(localId);
+        return;
+      }
+
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData.user?.id;
+
+      if (!userId) {
+        markLocalFailed(localId);
+        return;
+      }
+
+      const { data, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: current.id,
+          sender_id: userId,
+          sender_role: "visitor",
+          image_path: uploaded.path,
+          image_name: imageName,
+          image_type: file.type,
+          image_size: file.size,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        markLocalFailed(localId);
+
+        if (insertError.message.includes("IP_BANNED")) {
+          setLineBlocked(true);
+        }
+
+        return;
+      }
+
+      const saved = data as ChatMessage;
+      setMessages((items) => mergeMessages(items.filter((item) => item.id !== localId), [saved]));
+      URL.revokeObjectURL(previewUrl);
+    })();
+
+    return Promise.resolve(true);
   }
 
   if (!configured) {
@@ -517,8 +549,8 @@ export function CustomerChat() {
             imageUrls={imageUrls}
           />
           <Composer
-            disabled={sending}
-            sending={sending}
+            disabled={false}
+            sending={false}
             hint={conversation.status === "waiting" ? t("customer.hintWaiting") : undefined}
             onSendText={sendText}
             onSendImage={sendImage}

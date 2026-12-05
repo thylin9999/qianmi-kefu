@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Status } from "@/components/control/dashboard";
 import { ControlPage, ControlPanel, controlButtonPrimary } from "@/components/control/page-frame";
 import { statOf, useControl, type AgentRow } from "@/components/control/shell";
@@ -13,6 +13,7 @@ export function AgentsPage() {
     creating,
     createAgent,
     saveName,
+    deleteAgent,
     saveInternalName,
     savePassword,
     toggleDisabled,
@@ -21,16 +22,15 @@ export function AgentsPage() {
     busyId,
   } = useControl();
   const [creatingOpen, setCreatingOpen] = useState(false);
-  const [nameAgent, setNameAgent] = useState<AgentRow | null>(null);
-  const [internalAgent, setInternalAgent] = useState<AgentRow | null>(null);
-  const [passwordAgent, setPasswordAgent] = useState<AgentRow | null>(null);
+  const [editAgent, setEditAgent] = useState<AgentRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AgentRow | null>(null);
   const [statusAgent, setStatusAgent] = useState<AgentRow | null>(null);
   const [offlineAgent, setOfflineAgent] = useState<AgentRow | null>(null);
   const [deleteChatsAgent, setDeleteChatsAgent] = useState<AgentRow | null>(null);
 
   return (
     <ControlPage
-      lead="创建客服账号与客户昵称；在「管理 → 重置密码」里改客服登录密码。后台管理员请到左侧「后台管理员」。"
+      lead="创建客服账号。点「编辑」修改资料，点「删除」移除账号。后台管理员请到左侧「后台管理员」。"
       action={
         <button type="button" onClick={() => setCreatingOpen(true)} className={controlButtonPrimary}>
           新建客服
@@ -73,15 +73,22 @@ export function AgentsPage() {
                       <td className="px-3 py-3.5 text-right tabular-nums">{stat.total_receptions}</td>
                       <td className="px-3 py-3.5 text-right tabular-nums">{stat.sent_messages}</td>
                       <td className="px-5 py-3.5 text-right">
-                        <AgentRowActions
-                          agent={agent}
-                          onName={() => setNameAgent(agent)}
-                          onInternal={() => setInternalAgent(agent)}
-                          onPassword={() => setPasswordAgent(agent)}
-                          onOffline={() => setOfflineAgent(agent)}
-                          onStatus={() => setStatusAgent(agent)}
-                          onDeleteChats={() => setDeleteChatsAgent(agent)}
-                        />
+                        <div className="inline-flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditAgent(agent)}
+                            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm"
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(agent)}
+                            className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-white px-3 text-sm text-red-700 shadow-sm"
+                          >
+                            删除
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -106,47 +113,74 @@ export function AgentsPage() {
           />
         </Dialog>
       ) : null}
-      {nameAgent ? (
-        <Dialog title="编辑客户昵称" onClose={() => setNameAgent(null)}>
-          <NameForm
-            agent={nameAgent}
-            busy={busyId === nameAgent.id}
-            onCancel={() => setNameAgent(null)}
-            onSubmit={async (name) => {
-              const saved = await saveName(nameAgent.id, name);
-              if (saved) {
-                setNameAgent(null);
-              }
-            }}
-          />
+      {deleteTarget ? (
+        <Dialog title="删除客服" onClose={() => setDeleteTarget(null)}>
+          <p className="text-sm leading-6 text-slate-600">
+            确定删除客服 <span className="font-medium text-slate-950">{deleteTarget.display_name}</span>（{deleteTarget.account}）？删除后这个账号不能再登录。正在接待的客户会回到待接待，以前的聊天记录会保留。
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" onClick={() => setDeleteTarget(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm">
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={busyId === deleteTarget.id}
+              onClick={() => {
+                void deleteAgent(deleteTarget.id).then((deleted) => {
+                  if (deleted) {
+                    setDeleteTarget(null);
+                  }
+                });
+              }}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {busyId === deleteTarget.id ? "正在删除…" : "确认删除"}
+            </button>
+          </div>
         </Dialog>
       ) : null}
-      {internalAgent ? (
-        <Dialog title="内部姓名" onClose={() => setInternalAgent(null)}>
-          <InternalForm
-            agent={internalAgent}
-            busy={busyId === internalAgent.id}
-            onCancel={() => setInternalAgent(null)}
-            onSubmit={async (name) => {
-              const saved = await saveInternalName(internalAgent.id, name);
-              if (saved) {
-                setInternalAgent(null);
+      {editAgent ? (
+        <Dialog title="编辑客服" onClose={() => setEditAgent(null)}>
+          <EditForm
+            agent={editAgent}
+            busy={busyId === editAgent.id}
+            onCancel={() => setEditAgent(null)}
+            onSave={async ({ name, internalName, password }) => {
+              if (name.trim() !== editAgent.display_name) {
+                const saved = await saveName(editAgent.id, name);
+                if (!saved) {
+                  return false;
+                }
               }
+
+              if (internalName.trim() !== (editAgent.internal_name ?? "").trim()) {
+                const saved = await saveInternalName(editAgent.id, internalName);
+                if (!saved) {
+                  return false;
+                }
+              }
+
+              if (password.trim()) {
+                const saved = await savePassword(editAgent.id, password);
+                if (!saved) {
+                  return false;
+                }
+              }
+
+              setEditAgent(null);
+              return true;
             }}
-          />
-        </Dialog>
-      ) : null}
-      {passwordAgent ? (
-        <Dialog title="重置密码" onClose={() => setPasswordAgent(null)}>
-          <PasswordForm
-            agent={passwordAgent}
-            busy={busyId === passwordAgent.id}
-            onCancel={() => setPasswordAgent(null)}
-            onSubmit={async (password) => {
-              const saved = await savePassword(passwordAgent.id, password);
-              if (saved) {
-                setPasswordAgent(null);
-              }
+            onOffline={() => {
+              setOfflineAgent(editAgent);
+              setEditAgent(null);
+            }}
+            onStatus={() => {
+              setStatusAgent(editAgent);
+              setEditAgent(null);
+            }}
+            onDeleteChats={() => {
+              setDeleteChatsAgent(editAgent);
+              setEditAgent(null);
             }}
           />
         </Dialog>
@@ -237,93 +271,13 @@ export function AgentsPage() {
   );
 }
 
-function AgentRowActions({
-  agent,
-  onName,
-  onInternal,
-  onPassword,
-  onOffline,
-  onStatus,
-  onDeleteChats,
-}: {
-  agent: AgentRow;
-  onName: () => void;
-  onInternal: () => void;
-  onPassword: () => void;
-  onOffline: () => void;
-  onStatus: () => void;
-  onDeleteChats: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    function close(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [open]);
-
-  const items: { label: string; onClick: () => void; danger?: boolean }[] = [
-    { label: "编辑昵称", onClick: onName },
-    { label: "内部姓名", onClick: onInternal },
-    { label: "重置密码", onClick: onPassword },
-    ...(agent.is_online && !agent.disabled ? [{ label: "强制下线", onClick: onOffline }] : []),
-    { label: agent.disabled ? "启用" : "停用", onClick: onStatus, danger: !agent.disabled },
-    {
-      label: agent.can_delete_chats ? "禁止删会话" : "允许删会话",
-      onClick: onDeleteChats,
-    },
-  ];
-
-  return (
-    <div ref={rootRef} className="relative inline-block text-left">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm"
-      >
-        管理
-        <svg viewBox="0 0 16 16" className="size-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6.5 8 10l4-3.5" />
-        </svg>
-      </button>
-      {open ? (
-        <div className="absolute right-0 top-full z-20 mt-1 w-36 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                item.onClick();
-              }}
-              className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${
-                item.danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/40 px-4" onMouseDown={onClose}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/40 px-4 py-6" onMouseDown={onClose}>
+      <div
+        className="max-h-[calc(100vh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
         <div className="mt-4">{children}</div>
       </div>
@@ -359,97 +313,62 @@ function CreateForm({
   );
 }
 
-function NameForm({
+function EditForm({
   agent,
   busy,
   onCancel,
-  onSubmit,
+  onSave,
+  onOffline,
+  onStatus,
+  onDeleteChats,
 }: {
   agent: AgentRow;
   busy: boolean;
   onCancel: () => void;
-  onSubmit: (name: string) => Promise<void>;
+  onSave: (input: { name: string; internalName: string; password: string }) => Promise<boolean>;
+  onOffline: () => void;
+  onStatus: () => void;
+  onDeleteChats: () => void;
 }) {
   const [name, setName] = useState(agent.display_name);
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSubmit(name);
-      }}
-      className="flex flex-col gap-3"
-    >
-      <p className="text-sm text-slate-500">账号 {agent.account}</p>
-      <Field label="客户昵称" value={name} onChange={setName} />
-      <FormActions pending={busy} submitLabel="保存" onCancel={onCancel} />
-    </form>
-  );
-}
-
-function InternalForm({
-  agent,
-  busy,
-  onCancel,
-  onSubmit,
-}: {
-  agent: AgentRow;
-  busy: boolean;
-  onCancel: () => void;
-  onSubmit: (name: string) => Promise<void>;
-}) {
-  const [name, setName] = useState(agent.internal_name ?? "");
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSubmit(name);
-      }}
-      className="flex flex-col gap-3"
-    >
-      <p className="text-sm leading-6 text-slate-500">只在总控里看。客户看到的仍是客户昵称。留空则清除。</p>
-      <label className="block text-sm text-slate-600">
-        内部姓名
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="例如张三"
-          maxLength={20}
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-950 outline-none focus:border-slate-400"
-        />
-      </label>
-      <FormActions pending={busy} submitLabel="保存" onCancel={onCancel} />
-    </form>
-  );
-}
-
-function PasswordForm({
-  agent,
-  busy,
-  onCancel,
-  onSubmit,
-}: {
-  agent: AgentRow;
-  busy: boolean;
-  onCancel: () => void;
-  onSubmit: (password: string) => Promise<void>;
-}) {
+  const [internalName, setInternalName] = useState(agent.internal_name ?? "");
   const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const saving = pending || busy;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    const saved = await onSave({ name, internalName, password });
+    if (!saved) {
+      setPending(false);
+    }
+  }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSubmit(password);
-      }}
-      className="flex flex-col gap-3"
-    >
-      <p className="text-sm text-slate-500">
-        为 {agent.display_name}（{agent.account}）设置新密码。
-      </p>
-      <Field label="新密码" value={password} onChange={setPassword} type="password" placeholder="至少 6 位" />
-      <FormActions pending={busy} submitLabel="重置" onCancel={onCancel} />
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+      <p className="text-sm text-slate-500">登录账号 {agent.account}</p>
+      <Field label="客户昵称" value={name} onChange={setName} placeholder="客户接入后看到的名字" />
+      <Field label="内部姓名" value={internalName} onChange={setInternalName} placeholder="只在总控里看，留空则清除" required={false} maxLength={20} />
+      <Field label="新密码" value={password} onChange={setPassword} type="password" placeholder="留空则不修改，填写至少 6 位" required={false} />
+      <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+        {agent.is_online && !agent.disabled ? (
+          <button type="button" onClick={onOffline} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
+            强制下线
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onStatus}
+          className={`rounded-lg border px-3 py-2 text-sm ${agent.disabled ? "border-slate-200 text-slate-700" : "border-red-200 text-red-700"}`}
+        >
+          {agent.disabled ? "启用" : "停用"}
+        </button>
+        <button type="button" onClick={onDeleteChats} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
+          {agent.can_delete_chats ? "禁止删会话" : "允许删会话"}
+        </button>
+      </div>
+      <FormActions pending={saving} submitLabel="保存" onCancel={onCancel} />
     </form>
   );
 }
@@ -460,12 +379,16 @@ function Field({
   onChange,
   type = "text",
   placeholder,
+  required = true,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   type?: string;
   placeholder?: string;
+  required?: boolean;
+  maxLength?: number;
 }) {
   return (
     <label className="block text-sm text-slate-600">
@@ -475,7 +398,8 @@ function Field({
         type={type}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        required
+        required={required}
+        maxLength={maxLength}
         className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-950 outline-none focus:border-slate-400"
       />
     </label>

@@ -51,4 +51,6 @@ export type ChatMessage = {
   agent_image_size?: number | null;
   released_to_visitor_at?: string;
   released_to_agent_at?: string;
+  /** 本机先上屏：成功前不单独提示，失败后标在这条消息上。 */
+  localStatus?: "pending" | "failed";
 };

@@ -48,6 +48,10 @@ export async function signImagePaths(
         return [message.id, null] as const;
       }
 
+      if (path.startsWith("blob:") || path.startsWith("http://") || path.startsWith("https://")) {
+        return [message.id, path] as const;
+      }
+
       const { data, error } = await client.storage
         .from(IMAGE_BUCKET)
         .createSignedUrl(path, 60 * 60);

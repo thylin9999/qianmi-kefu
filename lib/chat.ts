@@ -31,6 +31,22 @@ export function imageExtension(type: string): string | null {
   return imageExtensions[type] ?? null;
 }
 
+function sameOutgoing(local: ChatMessage, server: ChatMessage) {
+  if (local.conversation_id !== server.conversation_id || local.sender_role !== server.sender_role) {
+    return false;
+  }
+
+  if (local.body && server.body === local.body) {
+    return true;
+  }
+
+  return Boolean(
+    local.image_name &&
+      server.image_name === local.image_name &&
+      server.image_size === local.image_size,
+  );
+}
+
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   const byId = new Map<string, ChatMessage>();
 
@@ -40,6 +56,22 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
 
   for (const message of incoming) {
     byId.set(message.id, message);
+  }
+
+  const servers = [...byId.values()].filter((message) => !message.localStatus);
+  const used = new Set<string>();
+
+  for (const message of [...byId.values()]) {
+    if (message.localStatus !== "pending") {
+      continue;
+    }
+
+    const match = servers.find((server) => !used.has(server.id) && sameOutgoing(message, server));
+
+    if (match) {
+      used.add(match.id);
+      byId.delete(message.id);
+    }
   }
 
   return [...byId.values()].sort((left, right) => {
@@ -165,6 +197,10 @@ export function actionError(message: string): string {
 
   if (message.includes("INVALID_ALIAS")) {
     return "内部称呼需要 1 到 20 个字。";
+  }
+
+  if (message.includes("AGENT_NOT_FOUND")) {
+    return "这个客服已经不在列表里。";
   }
 
   if (message.includes("NOT_FOUND")) {

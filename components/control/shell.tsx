@@ -117,6 +117,7 @@ type ControlContextValue = {
   createSupervisor: (input: { account: string; password: string }) => Promise<boolean>;
   resetSupervisorPassword: (supervisorId: string, password: string) => Promise<boolean>;
   deleteSupervisor: (supervisorId: string) => Promise<boolean>;
+  deleteAgent: (agentId: string) => Promise<boolean>;
   saveName: (agentId: string, name: string) => Promise<boolean>;
   saveInternalName: (agentId: string, name: string) => Promise<boolean>;
   savePassword: (agentId: string, password: string) => Promise<boolean>;
@@ -350,7 +351,7 @@ export function ControlShell({ children }: { children: ReactNode }) {
       return;
     }
 
-    return watchTables(supabase, ["agent_profiles", "conversations", "messages", "agent_receptions", "site_settings"], () => {
+    return watchTables(supabase, ["agent_profiles", "conversations", "agent_receptions", "site_settings"], () => {
       void reload(supabase).catch((reason: Error) => {
         setError(actionError(reason.message));
       });
@@ -545,6 +546,35 @@ export function ControlShell({ children }: { children: ReactNode }) {
     }
 
     toast.success("管理员已删除");
+    return true;
+  }
+
+  async function deleteAgent(agentId: string) {
+    const supabase = getControlClient();
+
+    if (!supabase || busyId) {
+      return false;
+    }
+
+    setBusyId(agentId);
+    setError(null);
+    const { error: deleteError } = await supabase.rpc("delete_agent", {
+      p_id: agentId,
+    });
+    setBusyId(null);
+
+    if (deleteError) {
+      setError(actionError(deleteError.message));
+      return false;
+    }
+
+    try {
+      await reload(supabase);
+    } catch (reason) {
+      setError(actionError(reason instanceof Error ? reason.message : "客服已删除，列表没有刷新。"));
+    }
+
+    toast.success("客服已删除");
     return true;
   }
 
@@ -774,6 +804,7 @@ export function ControlShell({ children }: { children: ReactNode }) {
     createSupervisor,
     resetSupervisorPassword,
     deleteSupervisor,
+    deleteAgent,
     saveName,
     saveInternalName,
     savePassword,

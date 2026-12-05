@@ -13,7 +13,6 @@ import { ThemeSwitch } from "@/components/theme-switch";
 import { VisitorPanel } from "@/components/visitor-panel";
 import { WAIT_WARN_MS, actionError, elapsed, formatListTime, mergeMessages } from "@/lib/chat";
 import { signImagePaths, uploadChatImage } from "@/lib/images";
-import { attachAgentOverrides, flushMessageReleases } from "@/lib/message-overrides";
 import { readAgentSettings, type AgentSettings } from "@/lib/agent-settings";
 import { loadAgentSettingsFromServer } from "@/lib/agent-settings-sync";
 import { playNotifySound, unlockNotifySound } from "@/lib/notify-sound";
@@ -47,7 +46,6 @@ export function AgentDesk({ account }: { account: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [imageUrls, setImageUrls] = useState<Record<string, string | null>>({});
   const [lastSeen, setLastSeen] = useState<Record<string, string>>({});
-  const [sending, setSending] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
@@ -146,7 +144,7 @@ export function AgentDesk({ account }: { account: string }) {
       return;
     }
 
-    const incoming = await attachAgentOverrides(supabase, (messageRows ?? []) as ChatMessage[]);
+    const incoming = (messageRows ?? []) as ChatMessage[];
     setMessages((current) => {
       const sameConversation = current.every((item) => item.conversation_id === selected);
       return mergeMessages(sameConversation ? current : [], incoming);
@@ -383,22 +381,16 @@ export function AgentDesk({ account }: { account: string }) {
 
     const stop = watchTables(
       supabase,
-      ["messages", "conversations", "agent_profiles", "message_agent_text", "message_agent_image", "site_settings"],
+      ["messages", "conversations", "agent_profiles", "site_settings"],
       () => {
-        void flushMessageReleases(supabase).then(() =>
-          reload(supabase, selectedId).catch((reason: Error) => {
-            setError(actionError(reason.message));
-          }),
-        );
+        void reload(supabase, selectedId).catch((reason: Error) => {
+          setError(actionError(reason.message));
+        });
       },
     );
-    const releaseTimer = window.setInterval(() => {
-      void flushMessageReleases(supabase).then(() => reload(supabase, selectedId));
-    }, 2000);
 
     return () => {
       stop();
-      window.clearInterval(releaseTimer);
     };
   }, [reload, selectedId]);
 
@@ -425,6 +417,7 @@ export function AgentDesk({ account }: { account: string }) {
   function choose(id: string) {
     const supabase = getAgentClient();
     setSelectedId(id);
+    setMessages([]);
     setError(null);
     const item = conversations.find((conversation) => conversation.id === id);
 
@@ -689,95 +682,142 @@ export function AgentDesk({ account }: { account: string }) {
 
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
 
-  async function sendText(text: string) {
-    const supabase = getAgentClient();
-
-    if (!supabase || !selected || selected.status !== "active") {
-      return false;
-    }
-
-    setSending(true);
-    setError(null);
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user?.id;
-
-    if (!userId) {
-      setSending(false);
-      setError("登录已失效，请重新登录。");
-      return false;
-    }
-
-    const { data, error: insertError } = await supabase
-      .from("messages")
-      .insert({
-        conversation_id: selected.id,
-        sender_id: userId,
-        sender_role: "agent",
-        body: text,
-      })
-      .select()
-      .single();
-
-    setSending(false);
-
-    if (insertError) {
-      setError(actionError(insertError.message));
-      return false;
-    }
-
-    setMessages((items) => mergeMessages(items, [data as ChatMessage]));
-    return true;
+  function markLocalFailed(localId: string) {
+    setMessages((items) =>
+      items.map((item) => (item.id === localId ? { ...item, localStatus: "failed" } : item)),
+    );
   }
 
-  async function sendImage(file: File) {
+  function sendText(text: string) {
     const supabase = getAgentClient();
 
     if (!supabase || !selected || selected.status !== "active") {
-      return false;
+      return Promise.resolve(false);
     }
 
-    setSending(true);
+    const conversationId = selected.id;
+    const localId = `local-${crypto.randomUUID()}`;
     setError(null);
-    const uploaded = await uploadChatImage(supabase, selected.id, file);
+    setMessages((items) =>
+      mergeMessages(items, [
+        {
+          id: localId,
+          conversation_id: conversationId,
+          sender_id: "",
+          sender_role: "agent",
+          body: text,
+          image_path: null,
+          image_name: null,
+          image_type: null,
+          image_size: null,
+          created_at: new Date().toISOString(),
+          localStatus: "pending",
+        },
+      ]),
+    );
 
-    if ("error" in uploaded) {
-      setSending(false);
-      setError(actionError(uploaded.error));
-      return false;
+    void (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData.user?.id;
+
+      if (!userId) {
+        markLocalFailed(localId);
+        return;
+      }
+
+      const { data, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: conversationId,
+          sender_id: userId,
+          sender_role: "agent",
+          body: text,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        markLocalFailed(localId);
+        return;
+      }
+
+      setMessages((items) => mergeMessages(items.filter((item) => item.id !== localId), [data as ChatMessage]));
+    })();
+
+    return Promise.resolve(true);
+  }
+
+  function sendImage(file: File) {
+    const supabase = getAgentClient();
+
+    if (!supabase || !selected || selected.status !== "active") {
+      return Promise.resolve(false);
     }
 
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData.user?.id;
+    const conversationId = selected.id;
+    const localId = `local-${crypto.randomUUID()}`;
+    const previewUrl = URL.createObjectURL(file);
+    const imageName = file.name.slice(0, 120);
+    setError(null);
+    setImageUrls((currentUrls) => ({ ...currentUrls, [localId]: previewUrl }));
+    setMessages((items) =>
+      mergeMessages(items, [
+        {
+          id: localId,
+          conversation_id: conversationId,
+          sender_id: "",
+          sender_role: "agent",
+          body: null,
+          image_path: previewUrl,
+          image_name: imageName,
+          image_type: file.type,
+          image_size: file.size,
+          created_at: new Date().toISOString(),
+          localStatus: "pending",
+        },
+      ]),
+    );
 
-    if (!userId) {
-      setSending(false);
-      setError("登录已失效，请重新登录。");
-      return false;
-    }
+    void (async () => {
+      const uploaded = await uploadChatImage(supabase, conversationId, file);
 
-    const { data, error: insertError } = await supabase
-      .from("messages")
-      .insert({
-        conversation_id: selected.id,
-        sender_id: userId,
-        sender_role: "agent",
-        image_path: uploaded.path,
-        image_name: file.name.slice(0, 120),
-        image_type: file.type,
-        image_size: file.size,
-      })
-      .select()
-      .single();
+      if ("error" in uploaded) {
+        markLocalFailed(localId);
+        return;
+      }
 
-    setSending(false);
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData.user?.id;
 
-    if (insertError) {
-      setError(actionError(insertError.message));
-      return false;
-    }
+      if (!userId) {
+        markLocalFailed(localId);
+        return;
+      }
 
-    setMessages((items) => mergeMessages(items, [data as ChatMessage]));
-    return true;
+      const { data, error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: conversationId,
+          sender_id: userId,
+          sender_role: "agent",
+          image_path: uploaded.path,
+          image_name: imageName,
+          image_type: file.type,
+          image_size: file.size,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        markLocalFailed(localId);
+        return;
+      }
+
+      setMessages((items) => mergeMessages(items.filter((item) => item.id !== localId), [data as ChatMessage]));
+      URL.revokeObjectURL(previewUrl);
+    })();
+
+    return Promise.resolve(true);
   }
 
   const query = visitorQuery.trim().toLowerCase();
@@ -1149,7 +1189,7 @@ export function AgentDesk({ account }: { account: string }) {
               ) : null}
               <VisitorPanel conversation={selected} ipVisits={ipVisits} variant="inline" />
               <MessageList
-                messages={messages}
+                messages={messages.filter((message) => message.conversation_id === selected.id)}
                 mineRole="agent"
                 visitorName={customerTitle(selected)}
                 imageUrls={imageUrls}
@@ -1161,8 +1201,8 @@ export function AgentDesk({ account }: { account: string }) {
                 mentionName={customerTitle(selected)}
                 draftKey={selected.id}
                 enterSends={deskPrefs.composerEnterSends}
-                disabled={selected.status !== "active" || sending}
-                sending={sending}
+                disabled={selected.status !== "active"}
+                sending={false}
                 hint={composerHint(selected.status, online, t)}
                 onSendText={sendText}
                 onSendImage={sendImage}
